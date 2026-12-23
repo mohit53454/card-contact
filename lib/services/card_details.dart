@@ -338,9 +338,22 @@ extension _CardDetails on CardParser {
       // Each column: the heading above its first number, and all its numbers.
       final columns = <OcrLine, Set<String>>{};
       final headless = <String>{};
+      // "Rahul: 98765 43210": the name is on the number's own line.
+      final inline = <OcrLine, String>{
+        for (final line in lines)
+          if (phonesIn(line).isNotEmpty)
+            if (_nameBesideNumber(line.text) case final name?) line: name,
+      };
+      // One such line may be a stray word, so two people are needed.
+      final useInline = inline.values.toSet().length > 1;
+
       for (final line in lines) {
         final found = phonesIn(line);
         if (found.isEmpty) continue;
+        if (useInline && inline.containsKey(line)) {
+          columns.putIfAbsent(line, () => <String>{}).addAll(found);
+          continue;
+        }
         var above = lineAbove(line);
         // Step over other numbers and a job title to reach the name.
         while (above != null &&
@@ -356,7 +369,9 @@ extension _CardDetails on CardParser {
 
       final named = <OcrLine, String>{
         for (final heading in columns.keys)
-          if (_personName(heading.text) case final name?) heading: name,
+          if ((useInline ? inline[heading] : null) ?? _personName(heading.text)
+              case final name?)
+            heading: name,
       };
       if (named.isEmpty) continue;
       final spare = <String>{...headless};
@@ -420,6 +435,29 @@ extension _CardDetails on CardParser {
         .replaceAll(RegExp(r'\s+'), ' ')
         .replaceAll(RegExp(r"^[ .']+|[ .']+$"), '');
     return CardParser._normalizeName(text);
+  }
+
+  /// The name printed on the same line as a number, or null.
+  String? _nameBesideNumber(String raw) {
+    if (raw.contains('@')) return null;
+    final text = _lettersOnly(
+      raw.replaceAll(
+        RegExp(
+          r'\b(tel|telephone|phone|ph|mo|mob|mobile|cell|contact|call|'
+          r'whatsapp|office|off|fax|landline|helpline|no|number|gst|gstin|'
+          r'pin|pincode|india|sales|support)\b',
+          caseSensitive: false,
+        ),
+        ' ',
+      ),
+    );
+    final words = text.split(' ').length;
+    if (text.length < 3 || words > 3 || !CardParser._isNameLine(text)) {
+      return null;
+    }
+    return _companyWords.hasMatch(text) || _jobWords.hasMatch(text)
+        ? null
+        : text;
   }
 
   /// The person's name on a heading line, or null if it is not one.

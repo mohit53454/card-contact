@@ -64,6 +64,38 @@ void main() {
     expect(linked.joinedTo, isEmpty);
   });
 
+  test('never gives one person the number of another', () {
+    final linked = linkSides([
+      _side(
+        'Buzz Your Hub',
+        'Buzz Your Hub\nhello@buzz.example',
+        phones: ['9876543210', '9123456789'],
+        emails: ['hello@buzz.example'],
+      ),
+      _side('Asha Rao', 'Asha Rao\nBuzz Your Hub', phones: ['9876543210']),
+      _side('Vikram Shah', 'Vikram Shah\nBuzz Your Hub', phones: ['9123456789']),
+    ]);
+    final people = linked.people.expand((p) => p).toList();
+    expect(people.map((c) => c.phones), [
+      ['9876543210'],
+      ['9123456789'],
+    ]);
+    expect(people.every((c) => c.emails.contains('hello@buzz.example')), isTrue);
+  });
+
+  test('does not guess whose number is whose', () {
+    final linked = linkSides([
+      _side(
+        'Buzz Your Hub',
+        'Buzz Your Hub',
+        phones: ['9876543210', '9123456789'],
+      ),
+      _side('Asha Rao', 'Asha Rao\nBuzz Your Hub'),
+      _side('Vikram Shah', 'Vikram Shah\nBuzz Your Hub'),
+    ]);
+    expect(linked.people.expand((p) => p).expand((c) => c.phones), isEmpty);
+  });
+
   test('does not join unrelated photos', () {
     final linked = linkSides([
       _side('Bollywood', 'BOLLYWOOD'),

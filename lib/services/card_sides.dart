@@ -85,18 +85,44 @@ bool _related(Side a, Side b) {
 LinkedSides linkSides(List<Side> sides) {
   final people = [for (final side in sides) List<Contact>.of(side.people)];
   final joinedTo = <int, int>{};
-  for (var b = 0; b < sides.length; b++) {
-    for (var o = 0; o < sides.length; o++) {
-      if (b == o) continue;
-      final business = sides[b];
-      final owner = sides[o];
-      if (business.people.isEmpty ||
-          business.people.any((c) => _isPerson(c, owner)) ||
-          !owner.people.any((c) => _isPerson(c, business)) ||
-          !_related(business, owner)) {
-        continue;
+  bool isBusinessOf(int b, int o) =>
+      b != o &&
+      sides[b].people.isNotEmpty &&
+      !sides[b].people.any((c) => _isPerson(c, sides[o])) &&
+      sides[o].people.any((c) => _isPerson(c, sides[b])) &&
+      _related(sides[b], sides[o]);
+
+  final owners = [
+    for (var b = 0; b < sides.length; b++)
+      [
+        for (var o = 0; o < sides.length; o++)
+          if (isBusinessOf(b, o)) o,
+      ],
+  ];
+
+  // Whose number each one is, going by the photos that name people.
+  final claimed = <String, Set<String>>{};
+  for (var i = 0; i < sides.length; i++) {
+    if (owners[i].isNotEmpty) continue;
+    for (final c in sides[i].people) {
+      for (final phone in c.phones) {
+        claimed.putIfAbsent(phoneKey(phone), () => {}).add(_squash(c.name));
       }
-      for (final extra in business.people) {
+    }
+  }
+
+  for (var b = 0; b < sides.length; b++) {
+    if (owners[b].isEmpty) continue;
+    final names = {
+      for (final o in owners[b])
+        for (final c in sides[o].people) _squash(c.name),
+    };
+    for (final extra in sides[b].people) {
+      final free = [
+        for (final phone in extra.phones)
+          if (!claimed.containsKey(phoneKey(phone))) phone,
+      ];
+      for (final o in owners[b]) {
         people[o] = [
           for (final person in people[o])
             mergeContacts(
@@ -104,7 +130,16 @@ LinkedSides linkSides(List<Side> sides) {
               Contact(
                 id: extra.id,
                 name: '',
-                phones: extra.phones,
+                // A number is personal. With several people, only a single
+                // unclaimed one is shared, with those who have none.
+                phones: names.length == 1
+                    ? [
+                        for (final phone in extra.phones)
+                          if (claimed[phoneKey(phone)]?.every(names.contains) ??
+                              true)
+                            phone,
+                      ]
+                    : [if (free.length == 1 && person.phones.isEmpty) ...free],
                 emails: extra.emails,
                 companies: [
                   ...extra.companies,
@@ -120,8 +155,8 @@ LinkedSides linkSides(List<Side> sides) {
             ),
         ];
       }
-      joinedTo.putIfAbsent(b, () => o);
     }
+    joinedTo[b] = owners[b].first;
   }
   for (final b in joinedTo.keys) {
     people[b] = [];

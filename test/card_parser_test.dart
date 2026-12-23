@@ -457,4 +457,30 @@ void main() {
       expect(digitsOf(card.phone!), '919988776655');
     });
   });
+
+  test('gives each name on a number line only its own number', () {
+    OcrLine at(String text, double top) => OcrLine(
+      text: text,
+      left: 0.1,
+      top: top,
+      right: 0.8,
+      bottom: top + 0.06,
+    );
+    final card = const CardParser().parse([
+      OcrPage(
+        isFront: true,
+        lines: [
+          at('BUZZ YOUR HUB', 0.05),
+          at('Rahul: +91 98765 43210', 0.3),
+          at('Amit: +91 91234 56789', 0.45),
+          at('hello@buzzyourhub.in', 0.7),
+        ],
+      ),
+    ]);
+    expect(card.people.map((p) => p.name), ['Rahul', 'Amit']);
+    expect(card.people[0].phones, hasLength(1));
+    expect(card.people[1].phones, hasLength(1));
+    expect(card.people[0].phones, isNot(card.people[1].phones));
+    expect(card.people.every((p) => p.emails.isNotEmpty), isTrue);
+  });
 }

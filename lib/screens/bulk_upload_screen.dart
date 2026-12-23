@@ -362,7 +362,16 @@ class _BulkUploadScreenState extends State<BulkUploadScreen> {
           .map((p) => plan.mergeInto[p.id])
           .nonNulls
           .firstOrNull;
-      if (noReach) {
+      final copies = [
+        for (final p in people)
+          if (plan.duplicates[p.id] case final id?) id,
+      ];
+      if (copies.length == people.length) {
+        warning = true;
+        detail = widget.store.contacts.any((c) => c.id == copies.first)
+            ? 'Rejected: duplicate, already saved'
+            : 'Rejected: duplicate of another photo';
+      } else if (noReach) {
         warning = true;
         detail = 'Rejected: no number, email or handle';
       } else if (missing) {

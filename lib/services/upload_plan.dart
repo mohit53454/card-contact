@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../models/contact.dart';
 import 'card_parser.dart';
 import 'contact_merger.dart';
@@ -37,6 +39,7 @@ class UploadPlan {
     required this.mergeInto,
     required this.unnamed,
     required this.unreachable,
+    required this.duplicates,
     required this.known,
   });
 
@@ -53,12 +56,26 @@ class UploadPlan {
   /// them by.
   final List<Contact> unreachable;
 
+  /// Rejected records that add nothing to a contact already there: record id
+  /// to that contact's id.
+  final Map<String, String> duplicates;
+
   /// Saved contacts and the new ones, as they will be after saving.
   final List<Contact> known;
 
   /// How many contacts are created or added to.
   int get contactCount => {for (final r in records) mergeInto[r.id] ?? r.id}.length;
 }
+
+bool _same(Contact a, Contact b) =>
+    a.name == b.name &&
+    listEquals(a.phones, b.phones) &&
+    listEquals(a.emails, b.emails) &&
+    listEquals(a.titles, b.titles) &&
+    listEquals(a.companies, b.companies) &&
+    listEquals(a.websites, b.websites) &&
+    listEquals(a.addresses, b.addresses) &&
+    listEquals(a.socials, b.socials);
 
 /// Matches each record against the saved contacts and the other records of the
 /// same upload, so two photos of one person become one contact. Ids in
@@ -73,6 +90,7 @@ UploadPlan planUpload(
   final mergeInto = <String, String>{};
   final unnamed = <Contact>[];
   final unreachable = <Contact>[];
+  final duplicates = <String, String>{};
   // Named records go first, so a number without a name can join its owner
   // whichever order the photos were picked in.
   for (final record in [
@@ -88,11 +106,13 @@ UploadPlan planUpload(
         ? null
         : findSamePerson(known, record);
     if (match != null) {
+      final merged = mergeContacts(match, record);
+      if (_same(match, merged)) {
+        duplicates[record.id] = match.id;
+        continue;
+      }
       mergeInto[record.id] = match.id;
-      known[known.indexWhere((c) => c.id == match.id)] = mergeContacts(
-        match,
-        record,
-      );
+      known[known.indexWhere((c) => c.id == match.id)] = merged;
     } else if (record.name.isNotEmpty) {
       known.add(record);
     } else {
@@ -106,6 +126,7 @@ UploadPlan planUpload(
     mergeInto: mergeInto,
     unnamed: unnamed,
     unreachable: unreachable,
+    duplicates: duplicates,
     known: known,
   );
 }

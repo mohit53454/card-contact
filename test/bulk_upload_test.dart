@@ -14,7 +14,7 @@ Contact _contact(String id, String name, {List<String> phones = const []}) =>
 void main() {
   test('joins two photos of one person, whichever is picked first', () {
     final plan = planUpload(const [], [
-      _contact('back', '', phones: ['+91 98765 43210']),
+      _contact('back', '', phones: ['+91 98765 43210', '+91 91234 56789']),
       _contact('front', 'Asha Rao', phones: ['+91 98765 43210']),
     ]);
     expect(plan.records.map((c) => c.id), ['front', 'back']);
@@ -39,7 +39,7 @@ void main() {
     final incoming = [
       _contact('n', 'Asha Rao', phones: ['+91 98765 43210']),
     ];
-    expect(planUpload(saved, incoming).mergeInto, {'n': 's'});
+    expect(planUpload(saved, incoming).duplicates, {'n': 's'});
     expect(planUpload(saved, incoming, keepSeparate: {'n'}).mergeInto, isEmpty);
   });
 
@@ -56,6 +56,19 @@ void main() {
     final plan = planUpload(saved, [_contact('n', 'Bolly Wood')]);
     expect(plan.records, isEmpty);
     expect(plan.unreachable, hasLength(1));
+  });
+
+  test('rejects a duplicate but keeps a new number for the same person', () {
+    final saved = [
+      _contact('s', 'Asha Rao', phones: ['+91 98765 43210']),
+    ];
+    final plan = planUpload(saved, [
+      _contact('copy', 'Asha Rao', phones: ['098765 43210']),
+      _contact('more', 'Asha Rao', phones: ['+91 91234 56789']),
+    ]);
+    expect(plan.duplicates, {'copy': 's'});
+    expect(plan.mergeInto, {'more': 's'});
+    expect(plan.records.map((c) => c.id), ['more']);
   });
 
   testWidgets('reads every chosen photo and saves them together', (

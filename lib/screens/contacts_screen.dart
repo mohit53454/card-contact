@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/contact_store.dart';
 import '../models/contact.dart';
 import '../theme.dart';
+import 'bulk_upload_screen.dart';
 import 'review_screen.dart';
 import 'scan_flow_screen.dart';
 
@@ -41,6 +42,15 @@ class _ContactsScreenState extends State<ContactsScreen> {
     );
     if (saved == true && mounted) {
       _showMessage('Contact saved');
+    }
+  }
+
+  Future<void> _bulkUpload() async {
+    final count = await Navigator.of(context).push<Object?>(
+      MaterialPageRoute(builder: (_) => BulkUploadScreen(store: _store)),
+    );
+    if (count is int && mounted) {
+      _showMessage(count == 1 ? '1 contact saved' : '$count contacts saved');
     }
   }
 
@@ -138,7 +148,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
                     child: shown.isEmpty
                         ? const Center(child: Text('No matching contacts'))
                         : ListView.builder(
-                            padding: const EdgeInsets.fromLTRB(20, 4, 20, 112),
+                            padding: const EdgeInsets.fromLTRB(20, 4, 20, 184),
                             itemCount: shown.length,
                             itemBuilder: (context, index) {
                               final contact = shown[index];
@@ -156,11 +166,26 @@ class _ContactsScreenState extends State<ContactsScreen> {
           },
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        key: const ValueKey('add-contact'),
-        onPressed: _scanCard,
-        icon: const Icon(Icons.add),
-        label: const Text('Scan card'),
+      floatingActionButton: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          FloatingActionButton.extended(
+            key: const ValueKey('bulk-upload'),
+            heroTag: 'bulk-upload',
+            onPressed: _bulkUpload,
+            icon: const Icon(Icons.photo_library_outlined),
+            label: const Text('Bulk upload'),
+          ),
+          const SizedBox(height: 12),
+          FloatingActionButton.extended(
+            key: const ValueKey('add-contact'),
+            heroTag: 'add-contact',
+            onPressed: _scanCard,
+            icon: const Icon(Icons.add),
+            label: const Text('Scan card'),
+          ),
+        ],
       ),
     );
   }

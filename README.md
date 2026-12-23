@@ -13,6 +13,14 @@ Facebook, YouTube, WhatsApp, Telegram, UPI and more).
    and each number goes to the name it is printed under.
 4. Save. All contacts are kept on the phone in `contacts.json`.
 
+## Bulk upload
+
+Tap **Bulk upload**, choose many card photos from the gallery (one card in each
+photo), check the list and tap **Save**. Photos are read one at a time. A photo
+of a back side joins its front when both show the same number or email. Tap a
+card in the list to correct it; a card without a name is not saved until it has
+one.
+
 ## One person, one contact
 
 A scan is added to a saved contact when:
@@ -41,6 +49,8 @@ The review screen shows **Add to ... (already saved)**, which can be turned off.
 - `lib/main.dart` - app entry.
 - `lib/screens/contacts_screen.dart` - contact list with the + button.
 - `lib/screens/scan_flow_screen.dart` - front photo, back photo, reading.
+- `lib/screens/bulk_upload_screen.dart` - many photos at once.
+- `lib/services/upload_plan.dart` - matching people within one upload.
 - `lib/screens/review_screen.dart` - editable fields, other options found,
   scanned text, save.
 - `lib/services/ocr_service.dart` - Dart side of the `card_contacts/ocr`

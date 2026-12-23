@@ -4,21 +4,43 @@ import '../data/contact_store.dart';
 import '../models/contact.dart';
 import '../services/card_parser.dart';
 import '../services/contact_merger.dart';
+import '../services/upload_plan.dart';
 import '../theme.dart';
+
+/// What the user checked on one card of a bulk upload.
+class ReviewResult {
+  const ReviewResult(this.people, this.keepSeparate);
+
+  final List<Contact> people;
+
+  /// Ids the user does not want joined to another contact.
+  final Set<String> keepSeparate;
+}
 
 /// Shows the scanned values in editable fields, one section per person on the
 /// card, before saving. Also used to edit a saved contact.
+///
+/// With [drafts] set (bulk upload) nothing is saved here: the screen pops with
+/// a [ReviewResult] instead.
 class ReviewScreen extends StatefulWidget {
   const ReviewScreen({
     super.key,
     required this.store,
     this.extracted,
     this.existing,
+    this.drafts,
+    this.keepSeparate = const {},
+    this.known,
   });
 
   final ContactStore store;
   final ExtractedCard? extracted;
   final Contact? existing;
+  final List<Contact>? drafts;
+  final Set<String> keepSeparate;
+
+  /// Contacts to match against in place of the saved ones.
+  final List<Contact>? known;
 
   @override
   State<ReviewScreen> createState() => _ReviewScreenState();
@@ -100,32 +122,11 @@ class _ReviewScreenState extends State<ReviewScreen> {
       _drafts = [_Draft(existing)];
       return;
     }
-    final card = widget.extracted ?? const ExtractedCard();
-    final people = card.people.isNotEmpty
-        ? card.people
-        : [
-            ExtractedPerson(
-              name: card.name ?? '',
-              phones: card.phones,
-              emails: card.emails,
-            ),
-          ];
     _drafts = [
-      for (final person in people)
-        _Draft(
-          Contact(
-            id: newContactId(),
-            name: person.name,
-            phones: person.phones,
-            emails: person.emails,
-            titles: [if (person.title.isNotEmpty) person.title],
-            companies: [if (card.company.isNotEmpty) card.company],
-            websites: card.websites,
-            addresses: card.addresses,
-            socials: person.socials,
-            createdAt: DateTime.now(),
-          ),
-        ),
+      for (final contact
+          in widget.drafts ??
+              contactsFromCard(widget.extracted ?? const ExtractedCard()))
+        _Draft(contact)..merge = !widget.keepSeparate.contains(contact.id),
     ];
   }
 
@@ -158,14 +159,29 @@ class _ReviewScreenState extends State<ReviewScreen> {
     });
   }
 
-  Contact? _match(_Draft draft) =>
-      _isEdit ? null : findSamePerson(widget.store.contacts, draft.contact);
+  bool get _isUpload => widget.drafts != null;
+
+  Contact? _match(_Draft draft) => _isEdit
+      ? null
+      : findSamePerson(widget.known ?? widget.store.contacts, draft.contact);
 
   Future<void> _save() async {
     if (_saving) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final chosen = _drafts.where((d) => d.include).toList();
     if (chosen.isEmpty) return;
+    if (_isUpload) {
+      Navigator.of(context).pop(
+        ReviewResult(
+          [for (final d in chosen) d.contact],
+          {
+            for (final d in chosen)
+              if (!d.merge) d.id,
+          },
+        ),
+      );
+      return;
+    }
     setState(() => _saving = true);
     try {
       if (_isEdit) {
@@ -244,7 +260,11 @@ class _ReviewScreenState extends State<ReviewScreen> {
           SwitchListTile(
             key: key('merge-switch'),
             contentPadding: EdgeInsets.zero,
-            title: Text('Add to ${match.name} (already saved)'),
+            title: Text(
+              widget.store.contacts.any((c) => c.id == match.id)
+                  ? 'Add to ${match.name} (already saved)'
+                  : 'Add to ${match.name} (in this upload)',
+            ),
             subtitle: const Text('Turn off to save as a separate person'),
             value: draft.merge,
             onChanged: (value) => setState(() => draft.merge = value),
@@ -255,8 +275,11 @@ class _ReviewScreenState extends State<ReviewScreen> {
           Icons.person_outline,
           key: key('name-field'),
           list: false,
+          // In an upload, a nameless side may join its owner.
           validator: (value) =>
-              draft.include && (value == null || value.trim().isEmpty)
+              draft.include &&
+                  (value == null || value.trim().isEmpty) &&
+                  !(_isUpload && match != null && draft.merge)
               ? 'Enter a name'
               : null,
         ),
@@ -354,7 +377,11 @@ class _ReviewScreenState extends State<ReviewScreen> {
                   key: const ValueKey('save-contact'),
                   onPressed: _saving ? null : _save,
                   icon: const Icon(Icons.check),
-                  label: Text(_isEdit ? 'Save changes' : 'Save'),
+                  label: Text(
+                    _isEdit
+                        ? 'Save changes'
+                        : (_isUpload ? 'Done' : 'Save'),
+                  ),
                 ),
               ],
             ),

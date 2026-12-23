@@ -28,6 +28,13 @@ class _Item {
   _Item(this.path);
 
   final String path;
+
+  /// Photo of the other side, when the user joined the two.
+  String? backPath;
+
+  /// What the reader saw, one page per side.
+  List<OcrPage> pages = const [];
+  bool edited = false;
   bool waiting = true;
   bool failed = false;
   ExtractedCard? card;
@@ -95,7 +102,8 @@ class _BulkUploadScreenState extends State<BulkUploadScreen> {
       if (next == null) break;
       try {
         final page = await _scanner.scan(next.path, isFront: true);
-        final card = parser.parse([page]);
+        next.pages = [page];
+        final card = parser.parse(next.pages);
         if (card.isEmpty && card.rawText.trim().isEmpty) {
           next.failed = true;
         } else {
@@ -109,6 +117,38 @@ class _BulkUploadScreenState extends State<BulkUploadScreen> {
       if (mounted) setState(() {});
     }
     if (mounted) setState(() => _reading = false);
+  }
+
+  bool _canJoin(int index) {
+    if (index == 0) return false;
+    bool single(_Item i) =>
+        !i.waiting && !i.edited && i.pages.length == 1 && i.backPath == null;
+    return single(_items[index - 1]) && single(_items[index]);
+  }
+
+  /// Reads two photos as the front and back of one card.
+  void _joinWithAbove(int index) {
+    final front = _items[index - 1];
+    final back = _items[index];
+    final pages = [
+      front.pages.single,
+      OcrPage(
+        isFront: false,
+        lines: back.pages.single.lines,
+        barcodes: back.pages.single.barcodes,
+      ),
+    ];
+    final card = CardParser(defaultCountry: deviceIsoCountry()).parse(pages);
+    setState(() {
+      front
+        ..pages = pages
+        ..backPath = back.path
+        ..card = card
+        ..people = contactsFromCard(card)
+        ..keepSeparate = const {}
+        ..failed = card.isEmpty && card.rawText.trim().isEmpty;
+      _items.removeAt(index);
+    });
   }
 
   /// Drops the photos that have not been read yet.
@@ -143,6 +183,7 @@ class _BulkUploadScreenState extends State<BulkUploadScreen> {
       item.people = result.people;
       item.keepSeparate = result.keepSeparate;
       item.failed = false;
+      item.edited = true;
     });
   }
 
@@ -171,14 +212,20 @@ class _BulkUploadScreenState extends State<BulkUploadScreen> {
     if (_saving) return;
     final plan = _plan();
     final skipped = _items
-        .where((i) => i.failed || i.people.any(plan.unnamed.contains))
+        .where(
+          (i) =>
+              i.failed ||
+              i.people.any(plan.unnamed.contains) ||
+              i.people.any(plan.unreachable.contains),
+        )
         .length;
     if (skipped > 0) {
       final go = await _confirm(
         'Some cards are not complete',
-        '$skipped ${skipped == 1 ? 'card has' : 'cards have'} no name or '
-            'could not be read, and will not be fully saved. Tap a card to '
-            'fill it in.',
+        '$skipped ${skipped == 1 ? 'card is' : 'cards are'} missing a name, '
+            'or a phone number, email or social handle, or could not be read. '
+            '${skipped == 1 ? 'It' : 'They'} will not be fully saved. Tap a '
+            'card to fill it in.',
         'Save the rest',
       );
       if (!go || !mounted) return;
@@ -236,8 +283,9 @@ class _BulkUploadScreenState extends State<BulkUploadScreen> {
         const Text(
           'First photograph your cards with the camera, one card in each '
           'photo. Then choose all of those photos here.\n\n'
-          'A back side can be chosen too. It joins its front when both show '
-          'the same number or email.',
+          'A card is saved only with a phone number, email or social handle. '
+          'Back sides can be chosen too. If one does not join its front by '
+          'itself, use the menu on it.',
         ),
         const SizedBox(height: 24),
         FilledButton.icon(
@@ -278,7 +326,7 @@ class _BulkUploadScreenState extends State<BulkUploadScreen> {
           child: ListView.builder(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
             itemCount: _items.length,
-            itemBuilder: (context, index) => _tile(_items[index], plan),
+            itemBuilder: (context, index) => _tile(index, plan),
           ),
         ),
         Padding(
@@ -307,7 +355,8 @@ class _BulkUploadScreenState extends State<BulkUploadScreen> {
     );
   }
 
-  Widget _tile(_Item item, UploadPlan plan) {
+  Widget _tile(int index, UploadPlan plan) {
+    final item = _items[index];
     final theme = Theme.of(context);
     String title;
     String detail = '';
@@ -331,11 +380,15 @@ class _BulkUploadScreenState extends State<BulkUploadScreen> {
       title = names.isEmpty ? 'No name' : names.join(', ');
       detail = values.isEmpty ? '' : values.first;
       final missing = item.people.any(plan.unnamed.contains);
+      final noReach = item.people.any(plan.unreachable.contains);
       final joins = item.people
           .map((p) => plan.mergeInto[p.id])
           .nonNulls
           .firstOrNull;
-      if (missing) {
+      if (noReach) {
+        warning = true;
+        detail = 'No number, email or handle - not saved';
+      } else if (missing) {
         warning = true;
         detail = 'Needs a name - tap to add it';
       } else if (joins != null) {
@@ -376,10 +429,23 @@ class _BulkUploadScreenState extends State<BulkUploadScreen> {
               ),
         trailing: item.waiting
             ? null
-            : IconButton(
-                tooltip: 'Remove',
-                icon: const Icon(Icons.close),
-                onPressed: () => setState(() => _items.remove(item)),
+            : PopupMenuButton<String>(
+                tooltip: 'Options',
+                onSelected: (choice) {
+                  if (choice == 'join') {
+                    _joinWithAbove(index);
+                  } else {
+                    setState(() => _items.remove(item));
+                  }
+                },
+                itemBuilder: (context) => [
+                  if (_canJoin(index))
+                    const PopupMenuItem(
+                      value: 'join',
+                      child: Text('Back side of the card above'),
+                    ),
+                  const PopupMenuItem(value: 'remove', child: Text('Remove')),
+                ],
               ),
       ),
     );

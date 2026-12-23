@@ -299,6 +299,13 @@ class _ReviewScreenState extends State<ReviewScreen> {
           'Phone numbers (one per line)',
           Icons.phone_outlined,
           key: key('phone-field'),
+          // Nobody is saved without a way to reach them.
+          validator: (_) =>
+              draft.include &&
+                  !draft.contact.reachable &&
+                  !(draft.merge && (match?.reachable ?? false))
+              ? 'Add a phone number, email or social handle'
+              : null,
         ),
         if (!_isEdit && draft.contact.phones.length > 1)
           Wrap(

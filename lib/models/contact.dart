@@ -70,6 +70,10 @@ class Contact {
     'createdAt': createdAt.toIso8601String(),
   };
 
+  /// True when there is a way to get in touch: a number, email or handle.
+  bool get reachable =>
+      phones.isNotEmpty || emails.isNotEmpty || socials.isNotEmpty;
+
   /// Up to two letters for the list avatar.
   String get initials {
     final letters = [

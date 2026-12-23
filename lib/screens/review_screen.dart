@@ -300,10 +300,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
           Icons.phone_outlined,
           key: key('phone-field'),
           // Nobody is saved without a way to reach them.
-          validator: (_) =>
-              draft.include &&
-                  !draft.contact.reachable &&
-                  !(draft.merge && (match?.reachable ?? false))
+          validator: (_) => draft.include && !draft.contact.reachable
               ? 'Add a phone number, email or social handle'
               : null,
         ),

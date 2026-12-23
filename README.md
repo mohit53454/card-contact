@@ -17,9 +17,8 @@ Facebook, YouTube, WhatsApp, Telegram, UPI and more).
 
 Tap **Bulk upload**, choose many card photos from the gallery (one card in each
 photo), check the list and tap **Save**. Photos are read one at a time. A photo
-of a back side joins its front when both show the same number or email;
-otherwise choose **Back side of the card above** from its menu. Tap a card in the
-list to correct it.
+with no phone number, email or social handle is rejected. Tap a card in the list
+to correct it.
 
 A contact is saved only with a name and at least one phone number, email or
 social handle. This applies to single scans, bulk upload and editing.

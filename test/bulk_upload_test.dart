@@ -49,66 +49,13 @@ void main() {
     expect(plan.unreachable, hasLength(1));
   });
 
-  test('a name-only side joins the same person who has a number', () {
-    final plan = planUpload(const [], [
-      _contact('front', 'Asha Rao'),
-      _contact('back', 'Asha Rao', phones: ['+91 98765 43210']),
-    ]);
-    expect(plan.mergeInto, {'front': 'back'});
-    expect(plan.unreachable, isEmpty);
-  });
-
-  testWidgets('joins a name-only front with a number-only back', (tester) async {
-    late Directory dir;
-    late ContactStore store;
-    await tester.runAsync(() async {
-      dir = await Directory.systemTemp.createTemp('card_contacts_join');
-      store = ContactStore(directory: dir);
-      await store.load();
-    });
-    addTearDown(() => dir.deleteSync(recursive: true));
-
-    const channel = MethodChannel('card_contacts/ocr');
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      if (call.method != 'scanImage') return null;
-      final front = (call.arguments as Map)['path'] == 'front';
-      return {
-        'lines': [
-          {
-            'text': front ? 'Asha Rao' : '+91 98765 43210',
-            'left': 0,
-            'top': 0,
-            'right': 400,
-            'bottom': 60,
-          },
-        ],
-        'barcodes': <String>[],
-      };
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: BulkUploadScreen(
-          store: store,
-          pickPhotos: () async => ['front', 'back'],
-        ),
-      ),
-    );
-    await tester.tap(find.byKey(const ValueKey('choose-photos')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('No number, email or handle - not saved'), findsOneWidget);
-    expect(find.text('Save 0 contacts'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Options').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Back side of the card above'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Asha Rao'), findsOneWidget);
-    expect(find.text('Save 1 contact'), findsOneWidget);
+  test('rejects a name with nothing else, even if that name is saved', () {
+    final saved = [
+      _contact('s', 'Bolly Wood', phones: ['+91 98765 43210']),
+    ];
+    final plan = planUpload(saved, [_contact('n', 'Bolly Wood')]);
+    expect(plan.records, isEmpty);
+    expect(plan.unreachable, hasLength(1));
   });
 
   testWidgets('reads every chosen photo and saves them together', (

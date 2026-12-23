@@ -73,20 +73,20 @@ UploadPlan planUpload(
   final mergeInto = <String, String>{};
   final unnamed = <Contact>[];
   final unreachable = <Contact>[];
-  // Complete records go first, so a photo with only a name or only a number
-  // (often one side of a card) can join its owner in any picking order.
+  // Named records go first, so a number without a name can join its owner
+  // whichever order the photos were picked in.
   for (final record in [
-    ...incoming.where((c) => c.name.isNotEmpty && c.reachable),
-    ...incoming.where((c) => c.name.isNotEmpty && !c.reachable),
+    ...incoming.where((c) => c.name.isNotEmpty),
     ...incoming.where((c) => c.name.isEmpty),
   ]) {
-    final match = keepSeparate.contains(record.id)
-        ? null
-        : findSamePerson(known, record);
-    if (!record.reachable && !(match?.reachable ?? false)) {
+    // Nothing to contact them by: rejected, even if the name is known.
+    if (!record.reachable) {
       unreachable.add(record);
       continue;
     }
+    final match = keepSeparate.contains(record.id)
+        ? null
+        : findSamePerson(known, record);
     if (match != null) {
       mergeInto[record.id] = match.id;
       known[known.indexWhere((c) => c.id == match.id)] = mergeContacts(

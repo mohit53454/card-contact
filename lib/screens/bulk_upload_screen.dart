@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/contact_store.dart';
 import '../models/contact.dart';
 import '../services/card_parser.dart';
+import '../services/card_sides.dart';
 import '../services/ocr_service.dart';
 import '../services/region.dart';
 import '../services/upload_plan.dart';
@@ -114,24 +115,32 @@ class _BulkUploadScreenState extends State<BulkUploadScreen> {
   /// Drops the photos that have not been read yet.
   void _stop() => setState(() => _items.removeWhere((i) => i.waiting));
 
+  /// The photos with business-only sides joined to their owners.
+  LinkedSides _linked() => linkSides([
+    for (final item in _items) Side(item.people, item.card?.rawText ?? ''),
+  ]);
+
   UploadPlan _plan([_Item? except]) => planUpload(
     widget.store.contacts,
     [
-      for (final item in _items)
-        if (item != except) ...item.people,
+      for (final (i, people) in _linked().people.indexed)
+        if (_items[i] != except) ...people,
     ],
     keepSeparate: {for (final item in _items) ...item.keepSeparate},
   );
 
   Future<void> _open(_Item item) async {
     if (item.waiting) return;
+    // An owner's photo is shown with what its business side added.
+    final linked = _linked().people[_items.indexOf(item)];
+    final people = linked.isEmpty ? item.people : linked;
     final result = await Navigator.of(context).push<ReviewResult>(
       MaterialPageRoute(
         builder: (_) => ReviewScreen(
           store: widget.store,
           extracted: item.card,
-          drafts: item.people.isNotEmpty
-              ? item.people
+          drafts: people.isNotEmpty
+              ? people
               : contactsFromCard(const ExtractedCard()),
           keepSeparate: item.keepSeparate,
           known: _plan(item).known,
@@ -170,8 +179,11 @@ class _BulkUploadScreenState extends State<BulkUploadScreen> {
   Future<void> _save() async {
     if (_saving) return;
     final plan = _plan();
-    final skipped = _items
-        .where((i) => i.failed || i.people.any(plan.unnamed.contains))
+    final linked = _linked();
+    final skipped = _items.indexed
+        .where(
+          (e) => e.$2.failed || linked.people[e.$1].any(plan.unnamed.contains),
+        )
         .length;
     if (skipped > 0) {
       final go = await _confirm(
@@ -236,8 +248,9 @@ class _BulkUploadScreenState extends State<BulkUploadScreen> {
         const Text(
           'First photograph your cards with the camera, one card in each '
           'photo. Then choose all of those photos here.\n\n'
-          'A photo with no phone number, email or social handle on it is '
-          'rejected.',
+          'A side showing only the business joins the side naming its owner '
+          'when both show the same business. A card with no phone number, '
+          'email or social handle is rejected.',
         ),
         const SizedBox(height: 24),
         FilledButton.icon(
@@ -252,6 +265,7 @@ class _BulkUploadScreenState extends State<BulkUploadScreen> {
 
   Widget _buildList() {
     final plan = _plan();
+    final linked = _linked();
     final read = _items.where((i) => !i.waiting).length;
     final count = plan.contactCount;
     return Column(
@@ -278,7 +292,7 @@ class _BulkUploadScreenState extends State<BulkUploadScreen> {
           child: ListView.builder(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
             itemCount: _items.length,
-            itemBuilder: (context, index) => _tile(_items[index], plan),
+            itemBuilder: (context, index) => _tile(index, plan, linked),
           ),
         ),
         Padding(
@@ -307,7 +321,10 @@ class _BulkUploadScreenState extends State<BulkUploadScreen> {
     );
   }
 
-  Widget _tile(_Item item, UploadPlan plan) {
+  Widget _tile(int index, UploadPlan plan, LinkedSides linked) {
+    final item = _items[index];
+    final people = linked.people[index];
+    final ownerIndex = linked.joinedTo[index];
     final theme = Theme.of(context);
     String title;
     String detail = '';
@@ -318,21 +335,30 @@ class _BulkUploadScreenState extends State<BulkUploadScreen> {
       title = 'Could not be read';
       detail = 'Tap to type the details';
       warning = true;
-    } else if (item.people.isEmpty) {
+    } else if (ownerIndex != null) {
+      title = item.people.first.name.isEmpty
+          ? 'Business side'
+          : item.people.first.name;
+      final owners = [
+        for (final p in linked.people[ownerIndex])
+          if (p.name.isNotEmpty) p.name,
+      ];
+      detail = 'Joined with ${owners.join(', ')}';
+    } else if (people.isEmpty) {
       title = 'Nothing to save';
     } else {
       final names = [
-        for (final p in item.people)
+        for (final p in people)
           if (p.name.isNotEmpty) p.name,
       ];
       final values = [
-        for (final p in item.people) ...[...p.phones, ...p.emails],
+        for (final p in people) ...[...p.phones, ...p.emails],
       ];
       title = names.isEmpty ? 'No name' : names.join(', ');
       detail = values.isEmpty ? '' : values.first;
-      final missing = item.people.any(plan.unnamed.contains);
-      final noReach = item.people.any(plan.unreachable.contains);
-      final joins = item.people
+      final missing = people.any(plan.unnamed.contains);
+      final noReach = people.any(plan.unreachable.contains);
+      final joins = people
           .map((p) => plan.mergeInto[p.id])
           .nonNulls
           .firstOrNull;

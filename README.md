@@ -17,8 +17,9 @@ Facebook, YouTube, WhatsApp, Telegram, UPI and more).
 
 Tap **Bulk upload**, choose many card photos from the gallery (one card in each
 photo), check the list and tap **Save**. Photos are read one at a time. A photo
-with no phone number, email or social handle is rejected. Tap a card in the list
-to correct it.
+that names only the business joins the photo naming its owner when both show the
+same business name, email domain or website. A card with no phone number, email
+or social handle is rejected. Tap a card in the list to correct it.
 
 A contact is saved only with a name and at least one phone number, email or
 social handle. This applies to single scans, bulk upload and editing.
@@ -52,6 +53,7 @@ The review screen shows **Add to ... (already saved)**, which can be turned off.
 - `lib/screens/contacts_screen.dart` - contact list with the + button.
 - `lib/screens/scan_flow_screen.dart` - front photo, back photo, reading.
 - `lib/screens/bulk_upload_screen.dart` - many photos at once.
+- `lib/services/card_sides.dart` - joining business and owner sides.
 - `lib/services/upload_plan.dart` - matching people within one upload.
 - `lib/screens/review_screen.dart` - editable fields, other options found,
   scanned text, save.

@@ -11,6 +11,8 @@ import android.graphics.Paint
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -43,17 +45,26 @@ class PaddleOcr(context: Context) {
     private val recSession: OrtSession
     private val dict: List<String>
 
+    // Big cores only: more threads than this slow phones down.
+    private val workers = min(4, Runtime.getRuntime().availableProcessors())
+    private val pool = Executors.newFixedThreadPool(workers)
+
     init {
-        val options = OrtSession.SessionOptions().apply {
-            // Big cores only: more threads than this slow phones down.
-            setIntraOpNumThreads(min(4, Runtime.getRuntime().availableProcessors()))
+        val detOptions = OrtSession.SessionOptions().apply {
+            setIntraOpNumThreads(workers)
+            // Idle detector threads must not spin while lines are read.
+            addConfigEntry("session.intra_op.allow_spinning", "0")
+        }
+        // Lines are small, so each is read on one thread, several at once.
+        val recOptions = OrtSession.SessionOptions().apply {
+            setIntraOpNumThreads(1)
         }
         val assets = context.applicationContext.assets
         detSession = assets.open("ppocr/det.onnx").use { input ->
-            env.createSession(input.readBytes(), options)
+            env.createSession(input.readBytes(), detOptions)
         }
         recSession = assets.open("ppocr/rec.onnx").use { input ->
-            env.createSession(input.readBytes(), options)
+            env.createSession(input.readBytes(), recOptions)
         }
         dict = assets.open("ppocr/dict.txt").use { input ->
             input.readBytes().toString(Charsets.UTF_8)
@@ -64,40 +75,39 @@ class PaddleOcr(context: Context) {
     }
 
     fun recognize(source: Bitmap): List<Line> {
-        val boxes = detectBoxes(source)
-        val out = ArrayList<Line>()
-        var kept = 0
-        for (quad in boxes) {
-            if (kept >= 80) break
-            val crop = cropQuad(source, quad) ?: continue
-            val (text, conf) = recognizeLine(crop)
-            if (crop !== source) crop.recycle()
-            if (text.isBlank() || conf < 0.45f) continue
-            var minX = Float.MAX_VALUE
-            var maxX = -Float.MAX_VALUE
-            var minY = Float.MAX_VALUE
-            var maxY = -Float.MAX_VALUE
-            for (i in 0 until 4) {
-                minX = min(minX, quad.x[i])
-                maxX = max(maxX, quad.x[i])
-                minY = min(minY, quad.y[i])
-                maxY = max(maxY, quad.y[i])
-            }
-            val w = source.width.toFloat()
-            val h = source.height.toFloat()
-            out.add(
-                Line(
-                    text = text,
-                    left = (minX / w).coerceIn(0f, 1f),
-                    top = (minY / h).coerceIn(0f, 1f),
-                    right = (maxX / w).coerceIn(0f, 1f),
-                    bottom = (maxY / h).coerceIn(0f, 1f),
-                    confidence = conf,
-                )
-            )
-            kept++
+        val jobs = detectBoxes(source).map { quad ->
+            Callable { readLine(source, quad) }
         }
-        return out
+        // invokeAll keeps the order of the boxes.
+        return pool.invokeAll(jobs).mapNotNull { it.get() }.take(80)
+    }
+
+    /** Reads one detected box, or null when it holds no readable text. */
+    private fun readLine(source: Bitmap, quad: Quad): Line? {
+        val crop = cropQuad(source, quad) ?: return null
+        val (text, conf) = recognizeLine(crop)
+        if (crop !== source) crop.recycle()
+        if (text.isBlank() || conf < 0.45f) return null
+        var minX = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        var minY = Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
+        for (i in 0 until 4) {
+            minX = min(minX, quad.x[i])
+            maxX = max(maxX, quad.x[i])
+            minY = min(minY, quad.y[i])
+            maxY = max(maxY, quad.y[i])
+        }
+        val w = source.width.toFloat()
+        val h = source.height.toFloat()
+        return Line(
+            text = text,
+            left = (minX / w).coerceIn(0f, 1f),
+            top = (minY / h).coerceIn(0f, 1f),
+            right = (maxX / w).coerceIn(0f, 1f),
+            bottom = (maxY / h).coerceIn(0f, 1f),
+            confidence = conf,
+        )
     }
 
     // -----------------------------------------------------------------------
